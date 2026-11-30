@@ -5,6 +5,7 @@ Times are stored as ISO 8601 strings in UTC.
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -99,6 +100,9 @@ class Bet:
 
 class Store:
     def __init__(self, path: str):
+        folder = os.path.dirname(path)
+        if folder and path != ":memory:":
+            os.makedirs(folder, exist_ok=True)
         self.conn = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA journal_mode=WAL")
