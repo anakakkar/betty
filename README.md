@@ -56,7 +56,7 @@ Type `alex: bet Sam that the Jets win Sunday`, answer as Alex, then `sam: yes`. 
 ```bash
 cp .env.example .env   # then fill it in
 set -a; . ./.env; set +a
-.venv/bin/uvicorn betty.app:create_app --factory --port 8000
+.venv/bin/python -m betty
 ```
 
 Without Twilio credentials, texts are printed to the console instead of sent.
@@ -70,6 +70,33 @@ Reminders need a job that runs every minute. Either set `BETTY_RUN_SCHEDULER=1` 
 ```bash
 * * * * * cd /path/to/betty && .venv/bin/python -m betty.scheduler
 ```
+
+## Deploying on Railway
+
+The repo includes `railway.json`, which tells Railway how to start Betty (`python -m betty`).
+
+1. Sign in at [railway.com](https://railway.com) with GitHub and choose the Hobby plan.
+2. **New Project → Deploy from GitHub repo →** pick this repository.
+3. On the service, add a **Volume** with mount path `/data`. This keeps the database when Betty restarts.
+4. **Settings → Networking → Generate Domain.** Copy the address, like `https://betty-production.up.railway.app`.
+5. **Variables:** add these. Get the Twilio values from the Twilio Console home page.
+
+   | Name | Value |
+   | --- | --- |
+   | `TWILIO_ACCOUNT_SID` | starts with `AC` |
+   | `TWILIO_AUTH_TOKEN` | the auth token |
+   | `TWILIO_FROM_NUMBER` | your Twilio number, like `+15551234567` |
+   | `BETTY_PUBLIC_URL` | the address from step 4 |
+   | `BETTY_DB_PATH` | `/data/betty.db` |
+   | `BETTY_RUN_SCHEDULER` | `1` |
+   | `BETTY_TIMEZONE` | `America/New_York` (or your zone) |
+
+6. In Twilio: **Phone Numbers → Active numbers →** your number **→ Messaging configuration → A message comes in:** Webhook, `https://<your address>/sms`, HTTP POST. Save.
+7. Text `HELP` to your Twilio number.
+
+Keep the service at one instance: the reminder job runs inside it.
+
+On a Twilio trial account, Betty can only text numbers you've verified under **Phone Numbers → Verified Caller IDs**, and texts start with a trial notice.
 
 ## Code layout
 
