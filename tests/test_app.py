@@ -58,3 +58,13 @@ def test_signature_behind_proxy_without_public_url(tmp_path):
 def test_signature_with_wrong_token_rejected(tmp_path):
     with TestClient(_app(tmp_path, "https://betty-production.up.railway.app")) as client:
         assert _signed_post(client, PUBLIC, "not-the-token").status_code == 403
+
+
+def test_privacy_and_terms_pages(tmp_path):
+    config = Config(db_path=str(tmp_path / "t.db"), contact_email="hello@example.com")
+    with TestClient(create_app(config, sender=FakeSender())) as client:
+        privacy = client.get("/privacy")
+        terms = client.get("/terms")
+    assert privacy.status_code == 200 and "No mobile information will be shared" in privacy.text
+    assert terms.status_code == 200 and "Reply HELP for help and STOP to opt out" in terms.text
+    assert "hello@example.com" in terms.text

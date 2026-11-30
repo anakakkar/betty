@@ -22,15 +22,18 @@ OPT_OUT_WORDS = {"STOP", "STOPALL", "UNSUBSCRIBE", "CANCEL", "END", "QUIT", "OPT
 OPT_IN_WORDS = {"START", "UNSTOP"}
 
 HELP_TEXT = (
-    "Betty keeps track of bets between friends. Text BET to start one. "
-    "Other commands: BETS (your open bets), PAID (you've settled up), DROP (call off a bet "
-    "before it's accepted). Reply STOP to stop texts."
+    "Betty helps friends track friendly challenges and reminds them to settle up. "
+    "Text BET to start one, BETS to see yours, PAID once you've settled, DROP to call one off "
+    "before it's accepted. Msg & data rates may apply. Reply STOP to opt out."
 )
 
-INTRO_TEXT = (
-    "I'm Betty: I keep track of bets between friends and remind you both to settle up. "
-    "Reply STOP to stop texts."
+OPT_IN_TEXT = (
+    "You're subscribed. Text BET to start a friendly challenge. "
+    "Msg & data rates may apply. Reply HELP for help, STOP to opt out."
 )
+
+# Every text starts with this, so people always know who is texting them.
+PREFIX = "Betty: "
 
 _NUMBER = re.compile(r"#?\s*(\d+)\s*$")
 _BET_START = re.compile(r"^\s*(new\s+)?bet\b[\s:,-]*", re.IGNORECASE)
@@ -59,6 +62,8 @@ class Betty:
     def send(self, to: str, body: str) -> None:
         if self.store.is_opted_out(to):
             return
+        if not body.startswith(PREFIX):
+            body = PREFIX + body
         self.sender.send(to, body)
 
     def when(self, dt: datetime) -> str:
@@ -81,7 +86,7 @@ class Betty:
             return  # the carrier / Twilio sends the opt-out confirmation
         if command in OPT_IN_WORDS and len(words) == 1:
             self.store.set_opted_out(phone, False)
-            self.send(phone, "Welcome back! " + HELP_TEXT)
+            self.send(phone, OPT_IN_TEXT)
             return
         if user["opted_out"]:
             # Texting in again means they want to use Betty.
@@ -165,7 +170,7 @@ class Betty:
         elif step == STEP_STAKES:
             stakes = body.strip()[:160]
             if not stakes:
-                self.send(phone, "What are the stakes? Anything goes: $20, owes you a drink...")
+                self.send(phone, "What are the stakes? Anything goes: loser buys dinner, has to plan a date...")
                 return
             data["stakes"] = stakes
             self.advance(phone, data, now)
@@ -216,7 +221,7 @@ class Betty:
         elif "friend" not in data:
             step, question = STEP_FRIEND, "Who are you betting? Send their name and number, like: Sam 555-123-4567"
         elif "stakes" not in data:
-            step, question = STEP_STAKES, "What are the stakes? Anything goes: $20, owes you a drink, has to plan a date..."
+            step, question = STEP_STAKES, "What are the stakes? Anything goes: loser buys dinner, has to plan a date..."
         elif "deadline" not in data:
             friend = self.name(data["friend"])
             step, question = STEP_DEADLINE, f"When does betting close? That's the last chance for {friend} to accept. (Like: Saturday 9pm)"
@@ -260,17 +265,16 @@ class Betty:
         self.send_invite(bet, now)
 
     def send_invite(self, bet: Bet, now: datetime) -> None:
-        friend_row = self.store.get_user(bet.opponent_phone)
-        is_new = len(self.store.bets_for(bet.opponent_phone, db.ALL_STATUSES)) <= 1
-        greeting = f"Hi {friend_row['name']}! " if friend_row and friend_row["name"] else "Hi! "
+        # The friend never texted Betty, so this one invitation must say who it's from, ask
+        # for consent, and explain opting out. Betty texts them again only if they reply.
         creator = self.name(bet.creator_phone)
-        text = (
-            f"{greeting}{creator} bet you: {bet.description}. Stakes: {bet.stakes}. "
-            f"Reply YES to accept or NO to pass, by {self.when(bet.deadline_at)}. (Bet #{bet.id})"
+        self.send(
+            bet.opponent_phone,
+            f"{creator} invited you to a friendly challenge: {bet.description}. "
+            f"Stakes: {bet.stakes}. Reply YES to join (you'll get a settle-up reminder) or NO "
+            f"to pass by {self.when(bet.deadline_at)}. (Bet #{bet.id}) "
+            "Msg & data rates may apply. Reply STOP to opt out.",
         )
-        if is_new:
-            text += " " + INTRO_TEXT
-        self.send(bet.opponent_phone, text)
 
     # Accepting or passing
 
@@ -349,10 +353,7 @@ class Betty:
             return
         self.store.update_bet(bet.id, now, status=db.CANCELLED)
         self.send(phone, f"Called off bet #{bet.id}.")
-        self.send(
-            bet.opponent_phone,
-            f"{self.name(phone)} called off bet #{bet.id} ({bet.description}). No need to reply.",
-        )
+        # The friend never answered the invitation, so they get no further texts.
 
     def list_bets(self, phone: str, now: datetime) -> None:
         bets = self.store.bets_for(phone, db.OPEN_STATUSES)
@@ -405,7 +406,7 @@ class Betty:
             bet.creator_phone,
             f"{friend} didn't accept bet #{bet.id} ({bet.description}) in time, so it's off.",
         )
-        self.send(bet.opponent_phone, f"Betting closed on bet #{bet.id} ({bet.description}), so it's off.")
+        # The friend never answered the invitation, so they get no further texts.
 
     def start_settling(self, bet: Bet, now: datetime) -> None:
         self.store.update_bet(
@@ -434,7 +435,7 @@ class Betty:
             self.send(
                 phone,
                 f"Reminder: bet #{bet.id} with {other} ({bet.description}) isn't settled yet. "
-                f"Stakes: {bet.stakes}. Reply PAID once it's done.{tail}",
+                f"Stakes: {bet.stakes}. Reply PAID once it's done.{tail} Reply STOP to opt out.",
             )
 
 

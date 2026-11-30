@@ -8,10 +8,12 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.responses import HTMLResponse
 
 from .config import Config
 from .conversation import Betty
 from .db import Store
+from .pages import privacy_page, terms_page
 from .scheduler import run_due
 from .sms import ConsoleSender, Sender, TwilioSender
 
@@ -59,6 +61,14 @@ def create_app(config: Optional[Config] = None, sender: Optional[Sender] = None)
     @app.get("/health")
     async def health() -> dict:
         return {"ok": True}
+
+    @app.get("/privacy", response_class=HTMLResponse)
+    async def privacy() -> str:
+        return privacy_page(config.contact_email)
+
+    @app.get("/terms", response_class=HTMLResponse)
+    async def terms() -> str:
+        return terms_page(config.contact_email)
 
     @app.post("/sms")
     async def incoming_sms(request: Request) -> Response:

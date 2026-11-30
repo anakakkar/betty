@@ -2,7 +2,7 @@
 
 Betty is an SMS service for friendly bets. One friend texts Betty to set up a bet, the other accepts by text, and on the resolution date Betty texts both of them to settle up.
 
-Version 1 keeps track of bets and sends reminders. It does not decide who won and does not handle money. Stakes can be anything: `$20`, `owes you a drink`, `has to plan a date`.
+Version 1 keeps track of bets and sends reminders. It does not decide who won and does not handle money. Stakes can be anything: `$20`, `loser buys dinner`, `has to plan a date`.
 
 ## How a bet works
 

@@ -20,12 +20,12 @@ def make_bet(text, sender, deadline="Saturday 9pm", resolve="Sunday 8pm", stakes
 def test_full_setup_asks_each_piece_in_order(text):
     assert "what's your name" in text(ALEX, "bet Sam that the Jets win Sunday")[0].lower()
     reply = text(ALEX, "Alex")[0]
-    assert reply.startswith("Nice to meet you, Alex!") and "Who are you betting" in reply
+    assert reply.startswith("Betty: Nice to meet you, Alex!") and "Who are you betting" in reply
     assert "stakes" in text(ALEX, "Sam (212) 555-0102")[0]
-    assert "Sam to accept" in text(ALEX, "owes you a drink")[0]
+    assert "Sam to accept" in text(ALEX, "has to plan a date")[0]
     assert "When will you know" in text(ALEX, "Saturday 9pm")[0]
     summary = text(ALEX, "Sunday 8pm")[0]
-    assert "Bet: the Jets win Sunday. You vs Sam. Stakes: owes you a drink." in summary
+    assert "Bet: the Jets win Sunday. You vs Sam. Stakes: has to plan a date." in summary
     assert "Sat Dec 5, 9:00 PM" in summary and "Sun Dec 6, 8:00 PM" in summary
 
 
@@ -33,8 +33,11 @@ def test_invite_accept_and_both_get_confirmation(betty, text, sender):
     replies = make_bet(text, sender)
     assert "Sent! Bet #1" in replies[0]
     invite = sender.to(SAM)[-1]
-    assert invite.startswith("Hi Sam! Alex bet you: the Jets win Sunday. Stakes: loser buys dinner.")
-    assert "Reply STOP to stop texts" in invite  # first-time intro
+    assert invite.startswith(
+        "Betty: Alex invited you to a friendly challenge: the Jets win Sunday. "
+        "Stakes: loser buys dinner. Reply YES to join"
+    )
+    assert invite.endswith("Msg & data rates may apply. Reply STOP to opt out.")
 
     assert "You're on!" in text(SAM, "yes")[0]
     assert "Sam accepted bet #1" in sender.to(ALEX)[-1]
@@ -69,7 +72,7 @@ def test_settle_up_reminders_until_paid(betty, text, sender, clock):
     run_due(betty, clock.now)
     assert betty.store.get_bet(1).status == db.SETTLING
     for phone in (ALEX, SAM):
-        assert sender.to(phone)[-1].startswith("Time to settle up! Bet #1")
+        assert sender.to(phone)[-1].startswith("Betty: Time to settle up! Bet #1")
         assert "Stakes: loser buys dinner. Settle up, then reply PAID." in sender.to(phone)[-1]
 
     clock.advance(days=2)
@@ -106,7 +109,7 @@ def test_two_invites_need_a_number(betty, text, sender):
     text(JO, "Thursday 5pm")
     text(JO, "Friday 6pm")
     text(JO, "YES")
-    assert "Hi Sam!" in sender.to(SAM)[-1] and "Reply STOP" not in sender.to(SAM)[-1]
+    assert "Jo invited you" in sender.to(SAM)[-1] and "Reply STOP to opt out" in sender.to(SAM)[-1]
 
     assert "Which bet?" in text(SAM, "YES")[0]
     text(SAM, "YES 2")
@@ -135,7 +138,7 @@ def test_date_without_time_gets_default_times(text, sender):
     text(ALEX, "bet the Knicks win")
     text(ALEX, "Alex")
     text(ALEX, "Sam 2125550102")
-    text(ALEX, "a drink")
+    text(ALEX, "loser buys coffee")
     text(ALEX, "Dec 10")
     summary = text(ALEX, "Dec 12")[0]
     assert "Thu Dec 10, 11:59 PM" in summary
@@ -147,7 +150,6 @@ def test_drop_draft_and_drop_bet(betty, text, sender):
     assert "scrapped" in text(ALEX, "drop")[0]
     make_bet(text, sender)
     assert "Called off bet #1" in text(ALEX, "DROP")[0]
-    assert "called off bet #1" in sender.to(SAM)[-1]
     assert betty.store.get_bet(1).status == db.CANCELLED
     assert "only call off a bet you started" in text(SAM, "DROP")[0]
 
@@ -167,8 +169,25 @@ def test_stop_silences_texts(betty, text, sender, clock):
     clock.now = betty.store.get_bet(1).resolve_at
     run_due(betty, clock.now)
     assert sender.to(SAM) == [] and sender.to(ALEX) != []
-    assert "Welcome back" in text(SAM, "START")[0]
+    assert "You're subscribed" in text(SAM, "START")[0]
 
 
 def test_unknown_text_gets_help(text):
     assert "Text BET to start" in text(JO, "hello?")[0]
+
+
+def test_friend_who_never_answered_gets_no_more_texts(betty, text, sender, clock):
+    make_bet(text, sender)
+    assert len(sender.to(SAM)) == 1  # just the invitation
+    text(ALEX, "DROP")
+    make_bet(text, sender)
+    clock.advance(days=6)
+    run_due(betty, clock.now)
+    assert len(sender.to(SAM)) == 2  # one invitation per bet, nothing else
+    assert "didn't accept bet #2" in sender.to(ALEX)[-1]
+
+
+def test_every_text_starts_with_betty(text, sender):
+    make_bet(text, sender)
+    text(SAM, "YES")
+    assert sender.sent and all(m.body.startswith("Betty: ") for m in sender.sent)
