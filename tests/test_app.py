@@ -21,3 +21,40 @@ def test_bad_signature_rejected(tmp_path):
     with TestClient(app) as client:
         r = client.post("/sms", data={"From": "+12125550101", "Body": "help"})
         assert r.status_code == 403
+
+
+def _signed_post(client, url, token, headers=None):
+    from twilio.request_validator import RequestValidator
+
+    form = {"From": "+12125550101", "Body": "help"}
+    sig = RequestValidator(token).compute_signature(url, form)
+    return client.post("/sms", data=form, headers={"X-Twilio-Signature": sig, **(headers or {})})
+
+
+def _app(tmp_path, public_url):
+    config = Config(db_path=str(tmp_path / "t.db"), twilio_auth_token="secret", public_url=public_url)
+    return create_app(config, sender=FakeSender())
+
+
+PUBLIC = "https://betty-production.up.railway.app/sms"
+
+
+def test_signature_with_public_url(tmp_path):
+    for public_url in [
+        "https://betty-production.up.railway.app",
+        "betty-production.up.railway.app",  # no https://
+        "https://betty-production.up.railway.app/sms",  # full webhook URL pasted
+    ]:
+        with TestClient(_app(tmp_path, public_url)) as client:
+            assert _signed_post(client, PUBLIC, "secret").status_code == 200, public_url
+
+
+def test_signature_behind_proxy_without_public_url(tmp_path):
+    headers = {"host": "betty-production.up.railway.app", "x-forwarded-proto": "https"}
+    with TestClient(_app(tmp_path, "")) as client:
+        assert _signed_post(client, PUBLIC, "secret", headers).status_code == 200
+
+
+def test_signature_with_wrong_token_rejected(tmp_path):
+    with TestClient(_app(tmp_path, "https://betty-production.up.railway.app")) as client:
+        assert _signed_post(client, PUBLIC, "not-the-token").status_code == 403
