@@ -79,9 +79,38 @@ def create_app(config: Optional[Config] = None, sender: Optional[Sender] = None)
 def _check_twilio_signature(config: Config, request: Request, form: dict) -> None:
     from twilio.request_validator import RequestValidator
 
-    url = (config.public_url + request.url.path) if config.public_url else str(request.url)
     signature = request.headers.get("X-Twilio-Signature", "")
-    if not RequestValidator(config.twilio_auth_token).validate(url, form, signature):
-        raise HTTPException(status_code=403, detail="Bad Twilio signature")
+    validator = RequestValidator(config.twilio_auth_token)
+    candidates = _signature_urls(config, request)
+    if any(validator.validate(url, form, signature) for url in candidates):
+        return
+    log.warning(
+        "Rejected /sms request: Twilio signature matched none of %s. Check TWILIO_AUTH_TOKEN "
+        "and that BETTY_PUBLIC_URL is your app's address, like https://example.up.railway.app",
+        candidates,
+    )
+    raise HTTPException(status_code=403, detail="Bad Twilio signature")
 
 
+def _signature_urls(config: Config, request: Request) -> list[str]:
+    """The URLs Twilio may have signed. Twilio signs the exact webhook URL it called.
+
+    Behind a host like Railway, the app sees plain http and an internal address, so we
+    rebuild the public URL from BETTY_PUBLIC_URL and from the forwarded headers.
+    """
+    path = request.url.path
+    query = f"?{request.url.query}" if request.url.query else ""
+    urls = []
+    if config.public_url:
+        base = config.public_url
+        if "://" not in base:
+            base = "https://" + base
+        if base.endswith(path):  # someone pasted the full webhook URL
+            base = base[: -len(path)]
+        urls.append(base + path + query)
+    proto = request.headers.get("x-forwarded-proto", request.url.scheme).split(",")[0].strip()
+    host = request.headers.get("x-forwarded-host") or request.headers.get("host", "")
+    if host:
+        urls.append(f"{proto}://{host}{path}{query}")
+    urls.append(str(request.url))
+    return list(dict.fromkeys(urls))

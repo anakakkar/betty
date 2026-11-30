@@ -15,11 +15,11 @@ class Config:
     @classmethod
     def from_env(cls) -> "Config":
         return cls(
-            twilio_account_sid=os.environ.get("TWILIO_ACCOUNT_SID", ""),
-            twilio_auth_token=os.environ.get("TWILIO_AUTH_TOKEN", ""),
-            twilio_from_number=os.environ.get("TWILIO_FROM_NUMBER", ""),
+            twilio_account_sid=os.environ.get("TWILIO_ACCOUNT_SID", "").strip(),
+            twilio_auth_token=os.environ.get("TWILIO_AUTH_TOKEN", "").strip(),
+            twilio_from_number=os.environ.get("TWILIO_FROM_NUMBER", "").strip(),
             db_path=os.environ.get("BETTY_DB_PATH", "betty.db"),
             timezone=os.environ.get("BETTY_TIMEZONE", "America/New_York"),
             run_scheduler=os.environ.get("BETTY_RUN_SCHEDULER", "") == "1",
-            public_url=os.environ.get("BETTY_PUBLIC_URL", "").rstrip("/"),
+            public_url=os.environ.get("BETTY_PUBLIC_URL", "").strip().rstrip("/"),
         )
