@@ -11,6 +11,7 @@ class Config:
     timezone: str = "America/New_York"
     run_scheduler: bool = False
     public_url: str = ""
+    contact_email: str = ""
 
     @classmethod
     def from_env(cls) -> "Config":
@@ -22,4 +23,5 @@ class Config:
             timezone=os.environ.get("BETTY_TIMEZONE", "America/New_York"),
             run_scheduler=os.environ.get("BETTY_RUN_SCHEDULER", "") == "1",
             public_url=os.environ.get("BETTY_PUBLIC_URL", "").strip().rstrip("/"),
+            contact_email=os.environ.get("BETTY_CONTACT_EMAIL", "").strip(),
         )
