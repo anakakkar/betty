@@ -26,7 +26,13 @@ class TwilioSender:
         self.from_number = from_number
 
     def send(self, to: str, body: str) -> None:
-        self.client.messages.create(to=to, from_=self.from_number, body=body)
+        # A failed send (an unverified number on a trial account, a carrier block...) is
+        # logged, not raised, so one bad recipient never breaks a reply to someone else.
+        try:
+            message = self.client.messages.create(to=to, from_=self.from_number, body=body)
+            log.info("Sent SMS %s to %s", message.sid, to)
+        except Exception as exc:
+            log.error("Could not send SMS to %s: %s", to, exc)
 
 
 class ConsoleSender:
