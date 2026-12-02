@@ -68,3 +68,19 @@ def test_privacy_and_terms_pages(tmp_path):
     assert privacy.status_code == 200 and "No mobile information will be shared" in privacy.text
     assert terms.status_code == 200 and "Reply HELP for help and STOP to opt out" in terms.text
     assert "hello@example.com" in terms.text
+
+
+def test_opt_in_page(tmp_path):
+    config = Config(db_path=str(tmp_path / "t.db"), twilio_from_number="+15736523889")
+    with TestClient(create_app(config, sender=FakeSender())) as client:
+        page = client.get("/opt-in")
+    assert page.status_code == 200
+    assert "(573) 652-3889" in page.text and "sms:+15736523889" in page.text
+    assert "If the friend does not reply YES, Betty sends them no further messages." in page.text
+    assert "Reply YES to join" in page.text and "Reply STOP to opt out." in page.text
+    assert "href='/privacy'" in page.text and "href='/terms'" in page.text
+
+
+def test_opt_in_page_defaults_to_betty_number(tmp_path):
+    with TestClient(create_app(Config(db_path=str(tmp_path / "t.db")), sender=FakeSender())) as client:
+        assert "(573) 652-3889" in client.get("/opt-in").text
