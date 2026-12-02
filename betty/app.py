@@ -13,7 +13,7 @@ from fastapi.responses import HTMLResponse
 from .config import Config
 from .conversation import Betty
 from .db import Store
-from .pages import privacy_page, terms_page
+from .pages import opt_in_page, privacy_page, terms_page
 from .scheduler import run_due
 from .sms import ConsoleSender, Sender, TwilioSender
 
@@ -65,6 +65,10 @@ def create_app(config: Optional[Config] = None, sender: Optional[Sender] = None)
     @app.get("/privacy", response_class=HTMLResponse)
     async def privacy() -> str:
         return privacy_page(config.contact_email)
+
+    @app.get("/opt-in", response_class=HTMLResponse)
+    async def opt_in() -> str:
+        return opt_in_page(config.twilio_from_number, config.contact_email)
 
     @app.get("/terms", response_class=HTMLResponse)
     async def terms() -> str:
